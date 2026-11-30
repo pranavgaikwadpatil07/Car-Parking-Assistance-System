@@ -1,0 +1,336 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Arduino UNO R3 – Interactive 3D Circuit</title>
+<style>
+:root{--bg:#0b1220;--pn:#152036;--tx:#e5edf8;--mu:#93a4bd;--ac:#38bdf8;--bd:#2b3b58;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1220;--pn:#152036;--tx:#e5edf8;--mu:#93a4bd;--ac:#38bdf8;--bd:#2b3b58}}
+@media(prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#e8eef6;--pn:#fff;--tx:#0f172a;--mu:#475569;--ac:#0369a1;--bd:#c5d0e0}}
+:root[data-theme="dark"]{--bg:#0b1220;--pn:#152036;--tx:#e5edf8;--mu:#93a4bd;--ac:#38bdf8;--bd:#2b3b58}
+:root[data-theme="light"]{--bg:#e8eef6;--pn:#fff;--tx:#0f172a;--mu:#475569;--ac:#0369a1;--bd:#c5d0e0}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1{font-size:17px;margin:0;padding:10px 12px 2px}
+.sub{padding:0 12px;color:var(--mu);font-size:12px}
+#bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px}
+button{background:var(--pn);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:7px 10px;font-size:12px;font-weight:600;cursor:pointer}
+button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+button.on{background:var(--ac);color:#04121f;border-color:var(--ac)}
+#app{display:flex;gap:8px;padding:0 12px;height:76vh;min-height:440px}
+#vw{position:relative;flex:1;min-width:0;border:1px solid var(--bd);border-radius:12px;overflow:hidden;background:radial-gradient(circle at 50% 30%,#22324f,#0b1424)}
+#cv{display:block;width:100%;height:100%;touch-action:none}
+#pm{position:absolute;left:8px;top:8px;background:rgba(8,15,30,.85);color:#e5edf8;font:11px/1.35 ui-monospace,Menlo,monospace;padding:6px 8px;border-radius:8px;max-height:70%;overflow:auto}
+#pm summary{cursor:pointer;font-weight:700}#pm pre{margin:4px 0 0;font:inherit}
+#hud{position:absolute;right:8px;bottom:8px;background:rgba(8,15,30,.85);color:#e5edf8;font:12px/1.4 ui-monospace,Menlo,monospace;padding:6px 10px;border-radius:8px}
+#side{width:320px;overflow:auto;background:var(--pn);border:1px solid var(--bd);border-radius:12px;padding:12px}
+#side h3{margin:0 0 4px;font-size:15px}#side h4{margin:10px 0 4px;font-size:12px;color:var(--mu)}
+#side ul{margin:0;padding-left:18px}#side li{margin:2px 0;font-size:13px}
+.cb{display:block;width:100%;text-align:left;margin:4px 0}
+.lg span{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 8px;vertical-align:middle}
+input[type=range]{width:100%}
+#sum{padding:14px 12px 24px}#sum h2{font-size:15px;margin:0 0 8px}
+#sum .tw{overflow-x:auto;border:1px solid var(--bd);border-radius:10px}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:12.5px;background:var(--pn)}
+th,td{padding:6px 9px;text-align:left;border-bottom:1px solid var(--bd);vertical-align:top}th{color:var(--mu)}
+@media(max-width:820px){#app{flex-direction:column;height:auto}#vw{height:62vh}#side{width:auto}}
+</style></head><body>
+<h1>Arduino UNO R3 – interactive 3D circuit</h1>
+<div class="sub">Drag = rotate · right-drag / two fingers = pan · wheel / pinch = zoom · tap a part or wire for details</div>
+<div id="bar">
+<button data-v="3d" class="on">3D VIEW</button><button data-v="top">TOP VIEW</button><button data-v="front">FRONT VIEW</button><button data-v="side">SIDE VIEW</button>
+<button id="bEx">EXPLODED VIEW</button><button id="bCn">CONNECTION MODE</button><button id="bBg">BEGINNER MODE</button>
+<button id="bW">SHOW/HIDE WIRES</button><button id="bL">SHOW/HIDE LABELS</button><button id="bR">RESET VIEW</button><button id="bD" class="on">DEMO: ON</button>
+</div>
+<div id="app"><div id="vw"><canvas id="cv"></canvas>
+<details id="pm" open><summary>ARDUINO PIN MAP</summary><pre>D0  RX
+D1  TX
+D2  RGB1 RED
+D3  RGB1 GREEN
+D4  RGB2 RED
+D5  RGB2 GREEN
+D6  RGB3 RED
+D7  RGB3 GREEN
+D8  SERVO
+D9  US1 TRIG
+D10 US1 ECHO
+D11 US2 TRIG
+D12 US2 ECHO
+D13 US3+US4 TRIG
+A0  US3 ECHO
+A1  US4 ECHO
+A2  RGB4 RED
+A3  RGB4 GREEN
+A4  LCD SDA
+A5  LCD SCL
+5V  → POWER
+GND → COMMON GROUND</pre></details>
+<div id="hud"></div></div>
+<div id="side"><div id="info"></div><div id="extra"></div>
+<h4>SIMULATION (turn demo off to set distances)</h4>
+<label>FRONT <b id="vf"></b> cm<input id="sf" type="range" min="5" max="150" value="120"></label>
+<label>LEFT <b id="vl"></b> cm<input id="sl" type="range" min="5" max="150" value="75"></label>
+<label>RIGHT <b id="vr"></b> cm<input id="sr" type="range" min="5" max="150" value="35"></label>
+<label>REAR <b id="vb"></b> cm<input id="sb" type="range" min="5" max="150" value="100"></label>
+<h4>LED RULES</h4><div style="font-size:12px">Each RGB LED follows its own sensor (1 FRONT, 2 LEFT, 3 RIGHT, 4 REAR): over 60 cm = green · 30–60 cm = red + green (yellow) · under 30 cm = red. The servo turns 90° if any sensor is under 30 cm. Blue legs are not wired.</div>
+</div></div>
+<section id="sum"><h2>COMPLETE CONNECTION SUMMARY</h2><div class="tw"><table id="tb"></table></div></section>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T=THREE,$=s=>document.querySelector(s),V=(x,y,z)=>new T.Vector3(x,y,z);
+const cv=$('#cv'),vw=$('#vw'),R=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true});R.setPixelRatio(Math.min(devicePixelRatio,2));
+const S=new T.Scene(),C=new T.PerspectiveCamera(40,1,1,3000);
+S.add(new T.HemisphereLight(0xffffff,0x556677,.95));const dl=new T.DirectionalLight(0xffffff,.85);dl.position.set(120,260,180);S.add(dl);
+const gr=new T.GridHelper(700,70,0x4b5d7a,0x2a3a55);gr.position.y=-.3;S.add(gr);
+const M=(c,o)=>new T.MeshStandardMaterial(Object.assign({color:c,roughness:.55,metalness:.1},o||{}));
+const bx=(p,w,h,d,c,x,y,z,o)=>{const m=new T.Mesh(new T.BoxGeometry(w,h,d),M(c,o));m.position.set(x,y,z);p.add(m);return m};
+const cy=(p,r,l,c,x,y,z,ax,o)=>{const m=new T.Mesh(new T.CylinderGeometry(r,r,l,20),M(c,o));m.position.set(x,y,z);if(ax=='x')m.rotation.z=Math.PI/2;if(ax=='z')m.rotation.x=Math.PI/2;p.add(m);return m};
+const comps={},labels=[],wires=[],boxes=[],wG=new T.Group();S.add(wG);
+function mkC(id,name,fn,pins,pos,ex){const g=new T.Group();g.position.set(...pos);g.userData={cid:id,name,fn,pins,base:V(...pos),ex:V(...ex)};S.add(g);comps[id]=g;return g}
+const anc=(g,x,y,z,d)=>{const o=new T.Object3D();o.position.set(x,y,z);o.userData.d=V(...(d||[0,1,0]));g.add(o);return o};
+function lab(g,t,x,y,z,col,s){s=s||1;const c=document.createElement('canvas');c.width=256;c.height=64;const k=c.getContext('2d');k.fillStyle='rgba(8,15,30,.82)';k.fillRect(0,6,256,52);k.fillStyle=col||'#fff';k.textAlign='center';k.textBaseline='middle';let f=28;k.font='bold '+f+'px sans-serif';while(k.measureText(t).width>238){f--;k.font='bold '+f+'px sans-serif'}k.fillText(t,128,33);
+const sp=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c),depthTest:false,transparent:true}));sp.position.set(x,y,z);sp.userData.s=s;sp.scale.set(24*s,6*s,1);sp.renderOrder=20;g.add(sp);labels.push(sp);return sp}
+/* ---------- ARDUINO UNO R3 ---------- */
+function mkArduino(){
+const g=mkC('ard','Arduino UNO R3','Microcontroller board (ATmega328P, 16 MHz). Reads the 3 ultrasonic sensors, decides SAFE / OBJECT / VERY CLOSE, drives the 4 RGB LEDs and the servo, and shows the result on the LCD.',['D2–D7, A2, A3 → RGB LEDs 1–4 (red & green, via 220Ω)','D8 → Servo signal','D9 / D10 → Sensor 1 TRIG / ECHO','D11 / D12 → Sensor 2 TRIG / ECHO','D13 → Sensors 3 & 4 TRIG (shared strip)','A0 / A1 → Sensor 3 / 4 ECHO','A4 / A5 → LCD SDA / SCL','5V ← breadboard + rail','GND ← breadboard GND rail','USB-B ← programming cable'],[-100,0,0],[-40,0,40]);
+const X=l=>l-34.3,Z=l=>l-26.7,top=2.3,s=20;bx(g,68.6,1.6,53.4,0x0e6aa8,0,1.5,0);
+const c=document.createElement('canvas');c.width=1372;c.height=1068;const k=c.getContext('2d');k.fillStyle='#0d6eae';k.fillRect(0,0,1372,1068);
+let sd=11;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;k.lineCap='round';k.lineJoin='round';
+const tr=(pts,w,col)=>{k.strokeStyle=col||'#2c9bdc';k.lineWidth=w*s;k.beginPath();pts.forEach((p,i)=>i?k.lineTo(p[0]*s,p[1]*s):k.moveTo(p[0]*s,p[1]*s));k.stroke()};
+const via=(l,z)=>{k.fillStyle='#d9b44a';k.beginPath();k.arc(l*s,z*s,11,0,7);k.fill();k.fillStyle='#07456f';k.beginPath();k.arc(l*s,z*s,5,0,7);k.fill()};
+[...Array(10)].map((_,i)=>18.8+i*2.54).concat([...Array(8)].map((_,i)=>44.2+i*2.54)).forEach((l,i)=>{const t=27.7+((i*5)%14)*2.54;tr([[l,2.6],[l,9+(i%6)*.8],[t,15+(i%6)*1.1],[t,26]],.4)});
+[...Array(8)].map((_,i)=>26.7+i*2.54).concat([...Array(6)].map((_,i)=>49.5+i*2.54)).forEach((l,i)=>{const t=27.7+((i*3+2)%14)*2.54;tr([[l,50.5],[l,44+(i%5)*.6],[t,39.5-(i%4)*.7],[t,34]],.4)});
+tr([[10,15],[16,22],[17,25]],.5);tr([[10,17],[14,24],[14,26]],.5);tr([[9,42],[18,42],[21,44]],1.3);tr([[21,44],[27,43],[27,50.5]],1.3);tr([[12,38],[12,34],[17,30]],.8);
+for(let i=0;i<34;i++)via(8+rnd()*56,6+rnd()*42);
+[[13.97,50.9],[15.24,2.6],[66.04,45.8],[66.04,17.8]].forEach(([l,z])=>{k.fillStyle='#d9b44a';k.beginPath();k.arc(l*s,z*s,2.2*s,0,7);k.fill();k.fillStyle='#04263f';k.beginPath();k.arc(l*s,z*s,1.5*s,0,7);k.fill()});
+k.textAlign='center';k.textBaseline='middle';
+const tx=(t,l,z,sz,col)=>{k.fillStyle=col||'#fff';k.font='bold '+sz+'px sans-serif';k.fillText(t,l*s,z*s)};
+['SCL','SDA','AREF','GND','13','12','~11','~10','~9','8'].forEach((n,i)=>tx(n,18.8+i*2.54,5.6,15));
+['7','~6','~5','4','~3','2','TX 1','RX 0'].forEach((n,i)=>tx(n,44.2+i*2.54,5.6,15));
+['','IOREF','RESET','3.3V','5V','GND','GND','VIN'].forEach((n,i)=>tx(n,26.7+i*2.54,47.6,14));
+for(let i=0;i<6;i++)tx('A'+i,49.5+i*2.54,47.6,15);
+tx('DIGITAL (PWM= ~)',40,9.3,15);tx('POWER',35.5,43.6,15);tx('ANALOG IN',55.8,43.6,15);tx('ARDUINO',46,19.5,34);tx('UNO',60,19.5,30,'#7fdcff');tx('∞',53,39,46);
+tx('RESET',9,16.5,14);tx('L',31,13,13);tx('TX',24,13,13);tx('RX',21,13,13);tx('ON',58,13,13);tx('ICSP',66,21.5,12);tx('ICSP2',19,42,10);tx('16MHz',24,22.2,11);tx('16U2',17,34.6,11);tx('VIN',10,47.5,11);tx('DC IN 7–12V',3,32,11);
+const pl=new T.Mesh(new T.PlaneGeometry(68.6,53.4),new T.MeshStandardMaterial({map:new T.CanvasTexture(c),roughness:.6}));pl.rotation.x=-Math.PI/2;pl.position.y=top+.02;g.add(pl);
+const pins={};
+function hdr(names,l0,lz){const n=names.length;bx(g,n*2.54,8.5,2.54,0x242424,X(l0)+(n-1)*1.27,top+4.25,Z(lz));names.forEach((nm,i)=>{const x=X(l0+i*2.54);bx(g,1.1,.1,1.1,0x000000,x,top+8.53,Z(lz));pins[nm]=anc(g,x,top+8.5,Z(lz))})}
+hdr(['SCL','SDA','AREF','GNDd','D13','D12','D11','D10','D9','D8'],18.8,1.9);hdr(['D7','D6','D5','D4','D3','D2','D1','D0'],44.2,1.9);
+hdr(['NC','IOREF','RESET','3V3','5V','GND','GND2','VIN'],26.7,51.5);hdr(['A0','A1','A2','A3','A4','A5'],49.5,51.5);
+/* USB-B and DC jack */
+bx(g,16,11,12,0xc4c8d0,X(2),top+5.5,Z(15),{metalness:.8,roughness:.3});bx(g,.4,6,8,0x0a0a0a,X(-6.1),top+5.5,Z(15));bx(g,.4,2,5,0xe5e7eb,X(-6.2),top+5.5,Z(15));bx(g,3,.6,12.4,0xaab0b8,X(8),top+10.9,Z(15),{metalness:.8});
+bx(g,14,11,9,0x1b1b1b,X(2),top+5.5,Z(42));cy(g,3.1,.4,0x000000,X(-5.1),top+5.5,Z(42),'x');cy(g,.9,.5,0xd4af37,X(-4.9),top+5.5,Z(42),'x',{metalness:.9});
+/* ATmega328P in socket */
+bx(g,37,1.8,10.2,0x1b1b1b,X(44),top+.9,Z(30));bx(g,34.8,4.5,7.6,0x16161a,X(44),top+4.05,Z(30));
+for(let i=0;i<14;i++)[-4.6,4.6].forEach(dz=>bx(g,.6,.8,1.6,0xc0c0c0,X(27.5+i*2.54),top+2.4,Z(30)+dz,{metalness:.9}));
+const cc=document.createElement('canvas');cc.width=560;cc.height=122;const kk=cc.getContext('2d');kk.fillStyle='#17171c';kk.fillRect(0,0,560,122);kk.fillStyle='#c9c9c9';kk.textAlign='left';kk.font='bold 34px sans-serif';kk.fillText('ATMEGA328P-PU',120,48);kk.font='24px sans-serif';kk.fillText('1629   ARDUINO',120,90);kk.beginPath();kk.arc(34,88,11,0,7);kk.fill();
+const cl=new T.Mesh(new T.PlaneGeometry(34.8,7.6),new T.MeshBasicMaterial({map:new T.CanvasTexture(cc)}));cl.rotation.x=-Math.PI/2;cl.position.set(X(44),top+6.32,Z(30));g.add(cl);cy(g,1.2,.1,0x050505,X(27.2),top+6.34,Z(30));
+/* ATmega16U2, resonator, crystal */
+bx(g,9,1.3,9,0x16161a,X(17),top+.65,Z(28));cy(g,.5,.1,0x777777,X(14),top+1.33,Z(25));for(let i=0;i<8;i++)[-4.7,4.7].forEach(d=>{bx(g,.4,.3,1.2,0xc0c0c0,X(13.2+i*1.1),top+.2,Z(28)+d);bx(g,1.2,.3,.4,0xc0c0c0,X(17)+d,top+.2,Z(24.1+i*1.1))});
+bx(g,3.4,1.6,3,0xc8b27a,X(10.5),top+.8,Z(28));bx(g,10,3.5,4.5,0xd0d4da,X(24),top+1.75,Z(18),{metalness:.9,roughness:.25});bx(g,10.4,.3,4.7,0x888e98,X(24),top+3.6,Z(18),{metalness:.9});
+/* reset, ICSP */
+bx(g,6,3.4,6,0xb8b8b8,X(9),top+1.7,Z(11),{metalness:.6});cy(g,1.7,1.4,0xd42020,X(9),top+4,Z(11));[[-3.4,-2.2],[3.4,-2.2],[-3.4,2.2],[3.4,2.2]].forEach(([a,b])=>bx(g,.8,.3,.8,0xc0c0c0,X(9)+a,top+.15,Z(11)+b));
+bx(g,5.08,2.5,7.62,0x151515,X(66),top+1.25,Z(26.7));[-1.27,1.27].forEach(a=>[-2.54,0,2.54].forEach(b=>bx(g,.64,6,.64,0xd4af37,X(66)+a,top+4,Z(26.7)+b,{metalness:.9})));
+bx(g,7.62,2.5,5.08,0x151515,X(19),top+1.25,Z(37));[-1.27,1.27].forEach(b=>[-2.54,0,2.54].forEach(a=>bx(g,.64,6,.64,0xd4af37,X(19)+a,top+4,Z(37)+b,{metalness:.9})));
+/* power section: regulator, caps, diode, polyfuse */
+bx(g,6.5,1.7,3.5,0x15151a,X(21),top+.85,Z(43.5));bx(g,3,.3,3.2,0xc0c0c0,X(25.6),top+.4,Z(43.5),{metalness:.8});[-2.3,0,2.3].forEach(d=>bx(g,1,.3,.6,0xc0c0c0,X(17.4),top+.2,Z(43.5)+d));
+[[14.5,49.8],[21,49.8]].forEach(([l,z])=>{cy(g,3.2,7,0x9aa3ad,X(l),top+3.5,Z(z),null,{metalness:.7});cy(g,3.22,1.6,0x22252b,X(l),top+6.2,Z(z))});
+bx(g,5,1.8,2.6,0x15151a,X(12.5),top+.9,Z(42.5));bx(g,.8,1.85,2.65,0xdddddd,X(14.4),top+.9,Z(42.5));bx(g,4.5,1.6,3.4,0xd8c27a,X(12),top+.8,Z(38));
+bx(g,5,1.5,4,0x15151a,X(50),top+.75,Z(40));bx(g,2.6,1.1,1.6,0x15151a,X(34),top+.55,Z(40));
+/* SMD resistors and capacitors (instanced) */
+const rects=[[26,25.5,62.8,34.5],[11.5,23,22.5,33],[18.5,15.5,29.5,21],[4.5,7,13.5,15.5],[-6,9,10,21],[-6,36,10,47],[17,41,26,46],[10,41,16,44],[9,36,15,40],[11,44,18,53],[18,46,24,53],[62.5,22,69,31],[14,33.5,24,40.5],[19,7,33,11],[56,8,61,12],[47,37.5,53,42.5],[32,38.5,36,41.5],[8,25,13,31],[0,0,68.6,3.6],[0,49.4,68.6,53.4],[50,18.5,67,21],[26,17,40,21.5],[9.5,24.5,13,30],[11,0,19,6],[12,43,17,48],[63,13,69,22],[63,42,69,50]];
+const ins=(col,n)=>{const m=new T.InstancedMesh(new T.BoxGeometry(1.6,.5,.8),M(col),n);g.add(m);return m},rm=ins(0x15151a,40),cm=ins(0xb08d57,40),mt=new T.Matrix4(),q=new T.Quaternion();let nr=0,nc=0;
+for(let a=0;a<400&&nr+nc<80;a++){const l=7+rnd()*58,z=5+rnd()*42;if(rects.some(r=>l>r[0]-1&&l<r[2]+1&&z>r[1]-1&&z<r[3]+1))continue;q.setFromEuler(new T.Euler(0,rnd()<.5?0:Math.PI/2,0));mt.compose(V(X(l),top+.25,Z(z)),q,V(1,1,1));if(rnd()<.55&&nr<40)rm.setMatrixAt(nr++,mt);else if(nc<40)cm.setMatrixAt(nc++,mt)}rm.count=nr;cm.count=nc;
+/* LEDs */
+const sm=(l,z,col)=>bx(g,2.2,.8,1.4,col,X(l),top+.4,Z(z),{emissive:col,emissiveIntensity:.7});sm(58,10,0x22ff44);g.userData.L=sm(31,9,0xffaa00);g.userData.tx=sm(24,9,0xffcc00);g.userData.rx=sm(21,9,0xffcc00);
+g.pin=pins;lab(g,'ARDUINO UNO R3',0,19,6,'#7fdcff',.8);return g}
+/* ---------- BREADBOARD ---------- */
+const cx=c=>(c-31)*2.54,rz={a:-13.97,b:-11.43,c:-8.89,d:-6.35,e:-3.81,f:3.81,g:6.35,h:8.89,i:11.43,j:13.97},rkx=k=>-75+k*2.54+Math.floor(k/5)*2.54,RZ={bp:-21.59,bg:-19.05,fp:21.59,fg:19.05};
+function mkBB(){
+const g=mkC('bb','Full-size breadboard (≈165 × 55 mm)','Solderless prototyping board. The 5 holes of each column strip (a–e and f–j) are joined inside; the long rails carry +5V and GND to every part.',['Back rails: outer = +5V (red), inner = GND (blue)','Front rails: outer = +5V, inner = GND (fed by the supply)','Rail links joining front and back rails (right end)','RGB LED strips: columns 1–39, rows a–e; shared TRIG strip: column 45'],[35,0,0],[0,-12,0]);
+bx(g,165,8.5,55,0xf1ede0,0,4.25,0);
+const c=document.createElement('canvas');c.width=1980;c.height=660;const k=c.getContext('2d'),s=12,P=(x,z)=>[(x+82.5)*s,(z+27.5)*s];
+k.fillStyle='#f1ede0';k.fillRect(0,0,1980,660);k.fillStyle='#d9d3be';k.fillRect(0,P(0,-2.4)[1],1980,4.8*s);
+[[-23.6,'#dc2626'],[-16.6,'#2563eb'],[23.6,'#dc2626'],[16.6,'#2563eb']].forEach(([z,col])=>{k.fillStyle=col;const p=P(-78,z);k.fillRect(p[0],p[1]-2,156*s,4)});
+const hole=(x,z)=>{const p=P(x,z);k.fillStyle='#2b2b2b';k.fillRect(p[0]-6,p[1]-6,12,12)};
+for(let i=0;i<63;i++)Object.values(rz).forEach(z=>hole(cx(i),z));for(let i=0;i<50;i++)Object.values(RZ).forEach(z=>hole(rkx(i),z));
+k.fillStyle='#555';k.font='bold 17px sans-serif';k.textAlign='center';k.textBaseline='middle';
+for(let i=0;i<63;i++)if(i==0||(i+1)%5==0){let p=P(cx(i),-15.7);k.fillText(i+1,p[0],p[1]);p=P(cx(i),15.7);k.fillText(i+1,p[0],p[1])}
+'abcdejihgf'.length;[['a',-13.97],['b',-11.43],['c',-8.89],['d',-6.35],['e',-3.81],['f',3.81],['g',6.35],['h',8.89],['i',11.43],['j',13.97]].forEach(([l,z])=>{const p=P(-81.2,z);k.fillText(l,p[0],p[1])});
+k.font='bold 26px sans-serif';[['+',-21.59,'#dc2626'],['−',-19.05,'#2563eb'],['+',21.59,'#dc2626'],['−',19.05,'#2563eb']].forEach(([t,z,col])=>{k.fillStyle=col;const p=P(-81,z);k.fillText(t,p[0],p[1])});
+const pl=new T.Mesh(new T.PlaneGeometry(165,55),new T.MeshStandardMaterial({map:new T.CanvasTexture(c),roughness:.8}));pl.rotation.x=-Math.PI/2;pl.position.y=8.52;g.add(pl);
+const A={},ha=(key,x,z)=>A[key]||(A[key]=anc(g,x,8.5,z));g.hole=(c,r)=>ha('h'+c+r,cx(c),rz[r]);g.rail=(t,k)=>ha(t+k,rkx(k),RZ[t]);
+lab(g,'BACK  +5V RAIL (red)',-52,13,-31,'#fca5a5',.6);lab(g,'BACK  GND RAIL (blue)',-20,13,-31,'#93c5fd',.6);lab(g,'FRONT +5V RAIL (red)',-52,13,31,'#fca5a5',.6);lab(g,'FRONT GND RAIL (blue)',-20,13,31,'#93c5fd',.6);
+lab(g,'FULL-SIZE BREADBOARD',50,13,31,'#fde68a',.7);return g}
+/* ---------- RGB LED + RESISTORS ---------- */
+const RGBP=[['D2','D3'],['D4','D5'],['D6','D7'],['A2','A3']];
+function mkRes(n,c1,c2,pin,part){const g=mkC('r'+n,'Resistor R'+n+' – 220Ω (red-red-brown-gold)','Limits the current through the '+part+' of its RGB LED so neither the LED nor the Arduino pin is damaged.',['Leg 1 → breadboard col '+c1+' (wire from '+pin+')','Leg 2 → col '+c2+' = RGB LED '+part+' leg'],[35+(cx(c1)+cx(c2))/2,8.5,rz.c],[0,20,0]);
+cy(g,1.25,6.3,0xd9b88a,0,3.5,0,'x');[[-1.8,0xdd1111],[-.6,0xdd1111],[.6,0x6b3a12],[1.9,0xd4af37]].forEach(([x,c])=>cy(g,1.32,.55,c,x,3.5,0,'x'));
+[-3.81,3.81].forEach(x=>{cy(g,.3,5.4,0xcfcfcf,x,1.0,0);cy(g,.3,Math.abs(x)-3.1,0xcfcfcf,x*.9,3.5,0,'x')});return g}
+function mkLed(i){const n=i+1,b=1+10*i,L0=b+3,[pr,pg]=RGBP[i];const g=mkC('led'+n,'RGB LED '+n+' (common cathode)','Three LEDs in one 5 mm package. Only the RED and GREEN legs are wired here (no blue). Red + green together look yellow. The longest leg is the common cathode → GND.',['RED leg ← R'+(2*i+1)+' ← Arduino '+pr,'GREEN leg ← R'+(2*i+2)+' ← Arduino '+pg,'Common cathode (longest leg) → GND rail','BLUE leg: not connected'],[35+cx(L0)+3.81,8.5,rz.e],[0,34,0]);
+const lens=M(0xffffff,{transparent:true,opacity:.82,emissive:0x22ee22,emissiveIntensity:1.6});g.userData.lens=lens;
+const bd=new T.Mesh(new T.CylinderGeometry(2.5,2.5,4,24),lens);bd.position.y=5;g.add(bd);const d=new T.Mesh(new T.SphereGeometry(2.5,24,12,0,Math.PI*2,0,Math.PI/2),lens);d.position.y=7;g.add(d);cy(g,3,.8,0xe5e7eb,0,3,0,null,{transparent:true,opacity:.9});
+[[-3.81,5,'R'],[-1.27,7,'K'],[1.27,5,'G'],[3.81,5,'B']].forEach(([x,l])=>cy(g,.3,l,0xcfcfcf,x,-1.5+l/2,0));
+lab(g,'RGB'+n+'  R:'+pr+'  G:'+pg,0,14,0,'#fff',.55);lab(g,'BLUE: no wire',0,18,0,'#93c5fd',.4);return g}
+/* ---------- HC-SR04 ---------- */
+function mkUS(n,nm,x,tr,ec){const id='us'+n,g=mkC(id,'HC-SR04 #'+n+' – '+nm,'Ultrasonic distance sensor: TRIG sends a 10 µs pulse, the sensor emits 40 kHz sound and ECHO returns a pulse whose length gives the distance.',['VCC → 5V','TRIG → '+tr,'ECHO → '+ec,'GND → GND'],[x,12,-95],[0,30,-35]);
+bx(g,45,20,1.6,0x0b57b0,0,0,0);[-11.5,11.5].forEach(sx=>{cy(g,8.1,10,0xb9bdc5,sx,0,-5.8,'z',{metalness:.8,roughness:.35});cy(g,6.5,.4,0x15151a,sx,0,-10.9,'z')});bx(g,4,3,3,0xd0d4da,0,0,-2.3,{metalness:.9});
+bx(g,10.16,2.54,2.54,0x151515,0,-8,2.07);const P={},N=['VCC','TRIG','ECHO','GND'],CL=['#f87171','#fde047','#4ade80','#cbd5e1'];
+[-3.81,-1.27,1.27,3.81].forEach((px,i)=>{bx(g,.64,.64,8,0xd4af37,px,-8,4.8,{metalness:.9});P[N[i]]=anc(g,px,-8,8.8,[0,0,1]);lab(g,N[i],-12+i*8,-14,6,CL[i],.42)});
+lab(g,'SENSOR '+n+' – '+nm,0,17,-4,'#fff',.7);g.pin=P;
+const rings=[0,1,2].map(()=>{const r=new T.Mesh(new T.RingGeometry(.88,1,40),new T.MeshBasicMaterial({color:0x38bdf8,transparent:true,side:T.DoubleSide,depthWrite:false}));g.add(r);return r});
+const ob=bx(g,30,18,3,0xf97316,0,0,-60,{transparent:true,opacity:.55});g.userData.rings=rings;g.userData.ob=ob;return g}
+/* ---------- SERVO ---------- */
+function mkServo(){const g=mkC('servo','SG90 micro servo','Moves its horn to an angle set by the PWM signal on its orange wire. Here: normal position (0°) normally, turns 90° when an object is VERY CLOSE.',['Brown/black → GND','Red → 5V','Orange/yellow (signal) → Arduino D8'],[-110,11.35,-85],[-25,30,-15]);
+const bl=0x2f6fd0;bx(g,22.5,22.7,12,bl,0,0,0);bx(g,32.5,2,12,bl,0,7,0);cy(g,5.5,4,bl,-6,13.3,0);const hg=new T.Group();hg.position.set(-6,16.5,0);g.add(hg);bx(hg,22,1.6,4,0xffffff,5,0,0);cy(hg,3.4,1.8,0xffffff,0,0,0);g.userData.horn=hg;
+const PN=[['GND',0x5b3a1e],['5V',0xdd2222],['SIG',0xff8a00]],P={};
+PN.forEach(([nm,c],j)=>{const z=(j-1)*2.54;cy(g,.8,25,c,23.75,-3,z,'x');P[nm]=anc(g,37.9,-1.5,z)});bx(g,3.2,3,8,0x151515,37.9,-3,0);g.pin=P;
+lab(g,'SG90 SERVO',0,24,0,'#fff',.8);lab(g,'SERVO SIGNAL → D8',38,6,0,'#fb923c',.7);lab(g,'GND · 5V · SIG',38,1,8,'#cbd5e1',.5);return g}
+/* ---------- POWER SUPPLY ---------- */
+function mkPSU(){const g=mkC('psu','5V regulated DC power supply','Provides the clean 5V that powers the Arduino (through its 5V pin), the 3 sensors, the servo and the LED circuit. Its GND is the common ground for everything.',['+5V terminal → breadboard front + rail (red wire)','GND terminal → breadboard front − rail (black wire)'],[150,0,25],[35,12,0]);
+bx(g,45,25,30,0x374151,0,12.5,0,{metalness:.5});const c=document.createElement('canvas');c.width=450;c.height=300;const k=c.getContext('2d');k.fillStyle='#1f2937';k.fillRect(0,0,450,300);k.fillStyle='#fff';k.textAlign='center';k.font='bold 40px sans-serif';k.fillText('5V DC',225,120);k.font='bold 26px sans-serif';k.fillText('REGULATED SUPPLY',225,170);k.font='20px sans-serif';k.fillStyle='#9ca3af';k.fillText('OUTPUT +5V  GND',225,215);
+const pl=new T.Mesh(new T.PlaneGeometry(45,30),new T.MeshBasicMaterial({map:new T.CanvasTexture(c)}));pl.rotation.x=-Math.PI/2;pl.position.y=25.03;g.add(pl);
+cy(g,2,4,0xdc2626,-24.5,12,3,'x');cy(g,2,4,0x111111,-24.5,12,-3,'x');bx(g,3,1.5,3,0x22ff44,10,25.5,-10,{emissive:0x22ff44,emissiveIntensity:1});
+g.t1=anc(g,-26.5,12,3,[-1,0,0]);g.t2=anc(g,-26.5,12,-3,[-1,0,0]);lab(g,'+5V',-33,19,14,'#f87171',.5);lab(g,'GND',-33,19,-12,'#cbd5e1',.5);lab(g,'5V POWER SUPPLY',0,32,0,'#fff',.8);return g}
+function mkUSB(){const g=mkC('usb','USB cable (A–B)','Connects the Arduino USB-B socket to the computer. Used to upload (program) the sketch and for the serial monitor.',['USB-B plug → Arduino USB socket','USB-A end → computer'],[-149.3,7.8,-11.7],[-45,0,0]);
+bx(g,18,12,13,0x1b1b1b,0,0,0);cy(g,2.4,50,0x222222,-34,0,0,'x');bx(g,10,7,9,0x2a2a2a,-61,0,0);lab(g,'USB → PC (programming)',-30,9,0,'#7fdcff',.8);return g}
+function mkLCD(){const g=mkC('lcd','16×2 LCD display (I2C)','Character display (16 columns × 2 rows) with an I2C backpack, so it needs only 4 wires. Shows the three distances and the SAFE / OBJECT / VERY CLOSE state.',['GND → GND rail','VCC → 5V rail','SDA → Arduino A4','SCL → Arduino A5'],[-60,3,85],[-10,20,30]);
+bx(g,80,1.6,36,0x0c5a3a,0,0,0);bx(g,71,5,25,0x151515,0,3.3,2);
+const c=document.createElement('canvas');c.width=512;c.height=128;const k=c.getContext('2d'),tex=new T.CanvasTexture(c);
+const pl=new T.Mesh(new T.PlaneGeometry(64.5,16),new T.MeshBasicMaterial({map:tex}));pl.rotation.x=-Math.PI/2;pl.position.set(0,5.85,2);g.add(pl);
+let last='';g.userData.draw=(a,b)=>{if(a+b==last)return;last=a+b;k.fillStyle='#9ae66e';k.fillRect(0,0,512,128);k.fillStyle='#12320a';k.font='bold 46px monospace';k.textAlign='left';k.textBaseline='middle';k.fillText(a.padEnd(16),24,36);k.fillText(b.padEnd(16),24,94);tex.needsUpdate=true};g.userData.draw('ARDUINO READY','');
+bx(g,34,1.4,7,0x1e40af,0,1.5,-14);bx(g,5,3,5,0x2563eb,12,3.7,-14);bx(g,10.16,2.5,2.54,0x151515,-5,3.45,-14);
+const P={},N=['GND','VCC','SDA','SCL'],CL=['#cbd5e1','#f87171','#fbbf24','#34d399'];
+[-3.81,-1.27,1.27,3.81].forEach((px,i)=>{bx(g,.64,5,.64,0xd4af37,-5+px,7.2,-14,{metalness:.9});P[N[i]]=anc(g,-5+px,9.7,-14);lab(g,N[i],-16+i*8,15,-14,CL[i],.42)});
+g.pin=P;lab(g,'LCD 16×2 (I2C)',0,20,6,'#fff',.8);return g}
+/* ---------- BUILD ---------- */
+mkArduino();mkBB();mkPSU();mkUSB();mkLCD();mkServo();[['1','FRONT',25,'D9','D10'],['2','LEFT',-30,'D11','D12'],['3','RIGHT',80,'D13 (via breadboard)','A0'],['4','REAR',135,'D13 (via breadboard)','A1']].forEach(a=>mkUS(...a));for(let i=0;i<4;i++){const b=1+10*i,[pr,pg]=RGBP[i];mkLed(i);mkRes(2*i+1,b,b+3,pr,'RED');mkRes(2*i+2,b+8,b+5,pg,'GREEN')}
+/* ---------- WIRES ---------- */
+const PM=M(0xc9ced6,{metalness:.9,roughness:.3}),PG=new T.BoxGeometry(.64,4.5,.64),YV=V(0,1,0),HG=new T.BoxGeometry(2.4,6,2.4),AG=new T.ConeGeometry(1.8,4.5,8),AM=new T.MeshBasicMaterial({color:0xffffff});
+function mw(id,nm,col,a,b,cn,cm,h,lz){const mat=M(col,{roughness:.45,transparent:true});const w={id,nm,a,b,cn,cm,h,lz,mat,mesh:new T.Mesh(new T.BufferGeometry(),mat),ha:new T.Mesh(HG,mat),hb:new T.Mesh(HG,mat),pa:new T.Mesh(PG,PM),pb:new T.Mesh(PG,PM),ar:new T.Mesh(AG,AM)};
+[w.mesh,w.ha,w.hb,w.pa,w.pb].forEach(m=>m.userData.wid=id);w.ar.visible=false;wG.add(w.mesh,w.ha,w.hb,w.pa,w.pb,w.ar);wires.push(w);return w}
+function upd(w){const A=V(0,0,0),B=V(0,0,0);w.a.getWorldPosition(A);w.b.getWorldPosition(B);const da=w.a.userData.d,db=w.b.userData.d;
+const a1=A.clone().addScaledVector(da,8),b1=B.clone().addScaledVector(db,8),sa=a1.clone().addScaledVector(da,5),sb=b1.clone().addScaledVector(db,5);
+const h=Math.max(w.h,sa.y+3,sb.y+3),lz=w.lz!=null?w.lz:(sa.z+sb.z)/2;
+const q=[];[a1,sa,V(sa.x,h,sa.z),V(sa.x,h,lz),V(sb.x,h,lz),V(sb.x,h,sb.z),sb,b1].forEach(p=>{if(!q.length||q[q.length-1].distanceTo(p)>.8)q.push(p)});
+const cur=new T.CatmullRomCurve3(q,false,'centripetal');w.cur=cur;w.mesh.geometry.dispose();w.mesh.geometry=new T.TubeGeometry(cur,Math.max(30,q.length*9),.55,6,false);
+w.ha.position.copy(A).addScaledVector(da,5);w.ha.quaternion.setFromUnitVectors(YV,da);w.hb.position.copy(B).addScaledVector(db,5);w.hb.quaternion.setFromUnitVectors(YV,db);w.pa.position.copy(A).addScaledVector(da,.25);w.pa.quaternion.copy(w.ha.quaternion);w.pb.position.copy(B).addScaledVector(db,.25);w.pb.quaternion.copy(w.hb.quaternion);
+w.ar.position.copy(cur.getPoint(.5));w.ar.quaternion.setFromUnitVectors(YV,cur.getTangent(.5));if(w.badge)w.badge.position.copy(cur.getPoint(.5)).add(V(0,7,0))}
+const RED=0xdc2626,BLK=0x2a2a2a,YEL=0xfacc15,GRN=0x16a34a,ORG=0xf97316,LC=[0xec4899,0x06b6d4,0x8b5cf6,0xe5e7eb,0x92400e,0x3b82f6];
+const A=comps.ard.pin,BB=comps.bb,used=new Set();
+const fix=(t,k)=>{used.add(t+k);return BB.rail(t,k)},fr=(t,x)=>{let b=-1,bd=1e9;for(let k=0;k<50;k++){if(used.has(t+k))continue;const d=Math.abs(35+rkx(k)-x);if(d<bd){bd=d;b=k}}used.add(t+b);return BB.rail(t,b)};
+const psu=comps.psu;
+mw('w1','Supply +5V → breadboard front + rail',RED,psu.t1,fix('fp',49),1,['psu','bb'],15);
+mw('w2','Supply GND → breadboard front GND rail',BLK,psu.t2,fix('fg',49),1,['psu','bb'],18);
+mw('w3','Breadboard front + rail → Arduino 5V',RED,fix('fp',0),A['5V'],2,['bb','ard'],24,29);
+mw('w4','Breadboard front GND rail → Arduino GND',BLK,fix('fg',1),A.GND,2,['bb','ard'],17,33);
+mw('w5','Rail link: front + rail → back + rail',RED,BB.rail('fp',46),fix('bp',46),2,['bb'],22,0);used.add('fp46');
+mw('w6','Rail link: front GND rail → back GND rail',BLK,BB.rail('fg',47),fix('bg',47),2,['bb'],19,0);
+const SD=[['us1',25],['us2',-30],['us3',80],['us4',135]];let j=0;
+const sig=(id,nm,col,a,b,cn,cm,h)=>{mw(id,nm,col,a,b,cn,cm,h||18+j*2,-34-2.6*j);j++};
+const U=n=>comps['us'+n].pin;
+sig('u1t','US1 TRIG → Arduino D9',YEL,A.D9,U(1).TRIG,3,['us1','ard']);sig('u1e','US1 ECHO → Arduino D10',GRN,A.D10,U(1).ECHO,3,['us1','ard']);
+sig('u2t','US2 TRIG → Arduino D11',YEL,A.D11,U(2).TRIG,4,['us2','ard']);sig('u2e','US2 ECHO → Arduino D12',GRN,A.D12,U(2).ECHO,4,['us2','ard']);
+sig('wj','Arduino D13 → breadboard col 45 (shared TRIG strip)',YEL,A.D13,BB.hole(45,'a'),5,['ard','bb']);
+sig('u3t','US3 TRIG ← breadboard col 45',YEL,BB.hole(45,'c'),U(3).TRIG,5,['us3','bb']);sig('u3e','US3 ECHO → Arduino A0',GRN,A.A0,U(3).ECHO,5,['us3','ard'],64);
+sig('u4t','US4 TRIG ← breadboard col 45 (shared)',YEL,BB.hole(45,'d'),U(4).TRIG,6,['us4','bb']);sig('u4e','US4 ECHO → Arduino A1',GRN,A.A1,U(4).ECHO,6,['us4','ard'],68);
+SD.forEach(([id,x],i)=>{const P=comps[id].pin,n=i+1,cn=i+3;
+mw(id+'v','US'+n+' VCC ← 5V rail',RED,fr('bp',x-3.8),P.VCC,cn,[id,'bb'],40+i*2.5,-64);mw(id+'g','US'+n+' GND → GND rail',BLK,fr('bg',x+3.8),P.GND,cn,[id,'bb'],41+i*2.5,-67)});
+const sv=comps.servo.pin;
+mw('sg','Servo GND (brown) ← GND rail',BLK,fr('bg',-60),sv.GND,7,['servo','bb'],54,-70);mw('sv','Servo 5V (red) ← 5V rail',RED,fr('bp',-60),sv['5V'],7,['servo','bb'],57,-73);
+mw('ss','Servo SIGNAL (orange) → Arduino D8',ORG,A.D8,sv.SIG,7,['servo','ard'],60,-76);
+for(let i=0;i<4;i++){const b=1+10*i,n=i+1,[pr,pg]=RGBP[i],fr_=pr[0]=='A';
+mw('lr'+n,'Arduino '+pr+' → breadboard col '+b+' (to R'+(2*i+1)+', RED)',LC[i],A[pr],BB.hole(b,'a'),8,['ard','bb','r'+(2*i+1)],fr_?30:13+i*1.4,fr_?-33:-26.5-1.6*i);
+mw('lq'+n,'Arduino '+pg+' → breadboard col '+(b+8)+' (to R'+(2*i+2)+', GREEN)',LC[i+2>5?5:i+2],A[pg],BB.hole(b+8,'a'),8,['ard','bb','r'+(2*i+2)],fr_?32:14+i*1.4,fr_?-35:-27.3-1.6*i);
+mw('lg'+n,'RGB LED'+n+' cathode (col '+(b+4)+') → GND rail',BLK,BB.hole(b+4,'a'),fr('bg',35+cx(b+4)),8,['led'+n,'bb'],12.5)}
+const LP=comps.lcd.pin;
+mw('lc1','LCD GND → GND rail',BLK,LP.GND,fr('fg',-30),9,['lcd','bb'],36,62);
+mw('lc2','LCD VCC ← 5V rail',RED,LP.VCC,fr('fp',-35),9,['lcd','bb'],34,58);
+mw('lc3','Arduino A4 → LCD SDA',0x2dd4bf,A.A4,LP.SDA,9,['lcd','ard'],40,48);
+mw('lc4','Arduino A5 → LCD SCL',0xc084fc,A.A5,LP.SCL,9,['lcd','ard'],43,53);
+function badge(n){const c=document.createElement('canvas');c.width=c.height=64;const k=c.getContext('2d');k.fillStyle='#38bdf8';k.beginPath();k.arc(32,32,30,0,7);k.fill();k.fillStyle='#04121f';k.font='bold 38px sans-serif';k.textAlign='center';k.textBaseline='middle';k.fillText(n,32,34);
+const s=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c),depthTest:false}));s.scale.set(9,9,1);s.renderOrder=30;s.visible=false;wG.add(s);return s}
+for(let n=1;n<=9;n++){const w=wires.find(w=>w.cn==n);w.badge=badge(n)}
+/* ---------- CAMERA ---------- */
+const cam={th:.55,ph:1.0,r:540},goal={th:.55,ph:1.0,r:540,t:V(15,0,-20)},tg=goal.t.clone();
+const VW={'3d':[.55,1.0,540],top:[0,.02,580],front:[0,1.42,620],side:[Math.PI/2,1.42,620]};
+function setV(k){const v=VW[k];goal.th=v[0];goal.ph=v[1];goal.r=v[2];goal.t.set(5,0,-28);document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v==k))}
+function placeCam(){C.position.set(tg.x+cam.r*Math.sin(cam.ph)*Math.sin(cam.th),tg.y+cam.r*Math.cos(cam.ph),tg.z+cam.r*Math.sin(cam.ph)*Math.cos(cam.th));C.lookAt(tg);C.updateMatrixWorld()}
+const ptr=new Map();let moved=0,pd=0;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);moved=0;pd=0});
+cv.addEventListener('pointermove',e=>{if(!ptr.has(e.pointerId))return;const o=ptr.get(e.pointerId);const n=[e.clientX,e.clientY];
+if(ptr.size==1){const dx=n[0]-o[0],dy=n[1]-o[1];moved+=Math.abs(dx)+Math.abs(dy);
+if(e.shiftKey||e.buttons==2){const s=goal.r*.0014,m=C.matrix.elements;goal.t.addScaledVector(V(m[0],m[1],m[2]),-dx*s).addScaledVector(V(m[4],m[5],m[6]),dy*s)}else{goal.th-=dx*.008;goal.ph=Math.min(3.1,Math.max(.02,goal.ph-dy*.008))}}
+else if(ptr.size==2){moved+=9;const ids=[...ptr.keys()],a=ptr.get(ids[0]),b=ptr.get(ids[1]),d0=Math.hypot(a[0]-b[0],a[1]-b[1]);ptr.set(e.pointerId,n);const a2=ptr.get(ids[0]),b2=ptr.get(ids[1]),d1=Math.hypot(a2[0]-b2[0],a2[1]-b2[1]);
+if(d0>0)goal.r=Math.min(900,Math.max(80,goal.r*d0/d1));const s=goal.r*.0014,m=C.matrix.elements,dx=(n[0]-o[0])/2,dy=(n[1]-o[1])/2;goal.t.addScaledVector(V(m[0],m[1],m[2]),-dx*s).addScaledVector(V(m[4],m[5],m[6]),dy*s)}
+ptr.set(e.pointerId,n)});
+cv.addEventListener('pointerup',e=>{const was=ptr.size;ptr.delete(e.pointerId);if(was==1&&moved<6)pick(e)});cv.addEventListener('pointercancel',e=>ptr.delete(e.pointerId));
+cv.addEventListener('contextmenu',e=>e.preventDefault());cv.addEventListener('wheel',e=>{e.preventDefault();goal.r=Math.min(900,Math.max(80,goal.r*Math.exp(e.deltaY*.001)))},{passive:false});
+/* ---------- SELECTION / INFO ---------- */
+const ray=new T.Raycaster(),info=$('#info'),extra=$('#extra');
+function pick(e){const r=cv.getBoundingClientRect();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-((e.clientY-r.top)/r.height)*2+1},C);const objs=[];S.traverse(o=>{if(o.isMesh&&o.visible&&o.userData.nopick!==1&&o.parent&&o.parent.visible&&!o.isBoxHelper)objs.push(o)});
+const h=ray.intersectObjects(objs,false)[0];if(!h)return clearSel();let o=h.object;if(o.userData.wid)return showWire(o.userData.wid);while(o&&!(o.userData&&o.userData.cid))o=o.parent;if(o)showComp(o.userData.cid)}
+function hl(ws,cs){boxes.forEach(b=>{S.remove(b)});boxes.length=0;wires.forEach(w=>{const on=!ws||ws.includes(w.id);w.mat.opacity=on?1:.1;w.mat.emissive.setHex(ws&&on?0x444444:0)});
+(cs||[]).forEach(c=>{const b=new T.BoxHelper(comps[c],0xfacc15);S.add(b);boxes.push(b)})}
+const uniq=a=>[...new Set(a)];
+function showComp(id){const u=comps[id].userData,ws=wires.filter(w=>w.cm.includes(id));hl(ws.map(w=>w.id),uniq([id,...ws.flatMap(w=>w.cm)]));
+info.innerHTML='<h3>'+u.name+'</h3><div>'+u.fn+'</div><h4>PIN CONNECTIONS</h4><ul>'+u.pins.map(p=>'<li>'+p+'</li>').join('')+'</ul>'+(ws.length?'<h4>WIRES ('+ws.length+')</h4><ul>'+ws.map(w=>'<li>'+w.nm+'</li>').join('')+'</ul>':'')}
+function showWire(id){const w=wires.find(w=>w.id==id);hl([id],w.cm);info.innerHTML='<h3>Wire: '+w.nm+'</h3><div>Connection '+w.cn+' – '+CONN[w.cn-1]+'</div><h4>JOINS</h4><ul>'+w.cm.map(c=>'<li>'+comps[c].userData.name+'</li>').join('')+'</ul>'}
+function clearSel(){hl(null,[]);home()}
+const LEG='<h4>WIRE COLOURS</h4><div class="lg"><span style="background:#dc2626"></span>+5V<span style="background:#2a2a2a;border:1px solid #888"></span>GND<span style="background:#facc15"></span>TRIG<span style="background:#16a34a"></span>ECHO<span style="background:#f97316"></span>SERVO<span style="background:#ec4899"></span>LED signals</div>';
+function home(){info.innerHTML='<h3>Tap any part or wire</h3><div>You will see its name, purpose, Arduino pins and every wire joined to it. Use CONNECTION MODE for the 9 numbered paths or BEGINNER MODE for a guided build.</div>'+LEG}
+const CONN=['Power Supply → Breadboard','Breadboard → Arduino 5V / GND','Ultrasonic Sensor 1 (FRONT) → D9 / D10','Ultrasonic Sensor 2 (LEFT) → D11 / D12','Ultrasonic Sensor 3 (RIGHT) → D13* / A0','Ultrasonic Sensor 4 (REAR) → D13* / A1  (*shared TRIG strip)','Servo → D8 (+5V, GND)','4 RGB LEDs → D2–D7, A2, A3 (red & green only, 220Ω each)','16×2 LCD (I2C) → A4 / A5 (+5V, GND)'];
+/* ---------- MODES ---------- */
+let cmode=false,bmode=false,step=0;
+const STEPS=[['Connect the 5V supply + (red wire) to the breadboard front + rail.',w=>w.id=='w1'],['Connect the supply GND (black wire) to the front − rail.',w=>w.id=='w2'],['Connect Arduino 5V and GND to the front rails, then link the front rails to the back rails.',w=>w.cn==2],['Sensor 1 (FRONT): VCC and GND to the rails, TRIG → D9, ECHO → D10.',w=>w.cn==3],['Sensor 2 (LEFT): TRIG → D11, ECHO → D12.',w=>w.cn==4],['Sensor 3 (RIGHT): D13 → breadboard column 45, from there to TRIG; ECHO → A0.',w=>w.cn==5],['Sensor 4 (REAR): TRIG from the same column-45 strip, ECHO → A1.',w=>w.cn==6],['Servo: brown → GND, red → 5V, orange signal → D8.',w=>w.cn==7],['4 RGB LEDs: Arduino pin → 220Ω → red or green leg; common cathode → GND rail; leave blue unwired.',w=>w.cn==8],['16×2 LCD: GND → GND rail, VCC → 5V rail, SDA → A4, SCL → A5.',w=>w.cn==9]];
+function showConn(n){const ws=wires.filter(w=>w.cn==n);hl(ws.map(w=>w.id),uniq(ws.flatMap(w=>w.cm)));info.innerHTML='<h3>Connection '+n+'</h3><div>'+CONN[n-1]+'</div><h4>WIRES</h4><ul>'+ws.map(w=>'<li>'+w.nm+'</li>').join('')+'</ul>'}
+function renderExtra(){let h='';if(cmode)h+='<h4>NUMBERED CONNECTIONS</h4>'+CONN.map((c,i)=>'<button class="cb" data-c="'+(i+1)+'">'+(i+1)+'. '+c+'</button>').join('');
+if(bmode){h+='<h4>STEP '+(step+1)+' OF '+STEPS.length+'</h4><div style="font-size:15px;font-weight:600">'+STEPS[step][0]+'</div><div style="margin-top:8px"><button id="sp">◀ Back</button> <button id="sn">Next ▶</button></div>'}
+extra.innerHTML=h;extra.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>showConn(+b.dataset.c));if(bmode){$('#sp').onclick=()=>{step=(step+STEPS.length-1)%STEPS.length;bstep()};$('#sn').onclick=()=>{step=(step+1)%STEPS.length;bstep()}}}
+function bstep(){const ws=wires.filter(STEPS[step][1]);hl(ws.map(w=>w.id),uniq(ws.flatMap(w=>w.cm)));renderExtra()}
+function sizeLabels(){labels.forEach(s=>s.scale.set(24*s.userData.s*(bmode?1.7:1),6*s.userData.s*(bmode?1.7:1),1))}
+const tog=(b,f)=>{b.onclick=()=>{b.classList.toggle('on');f(b.classList.contains('on'))}};
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>setV(b.dataset.v));$('#bR').onclick=()=>{setV('3d');clearSel()};
+let exT=0,exK=0;tog($('#bEx'),on=>exT=on?1:0);
+tog($('#bCn'),on=>{cmode=on;wires.forEach(w=>{if(w.badge)w.badge.visible=on});if(on)showConn(1);else clearSel();renderExtra()});
+tog($('#bBg'),on=>{bmode=on;wires.forEach(w=>w.ar.visible=on);sizeLabels();if(on){step=0;bstep()}else{clearSel();renderExtra()}});
+let wv=true;$('#bW').onclick=()=>{wv=!wv;wG.visible=wv};let lv=true;$('#bL').onclick=()=>{lv=!lv;labels.forEach(s=>s.visible=lv)};
+/* ---------- SIMULATION ---------- */
+const D={f:120,l:75,r:35,b:100};let demo=true;
+const KF=[[0,120,95,110,100],[5,118,90,105,95],[7,55,80,100,90],[10,50,70,75,60],[12,22,60,35,45],[15,20,50,30,25],[17,100,90,100,95],[18,120,95,110,100]];
+function demoAt(t){t%=18;let i=0;while(KF[i+1][0]<t)i++;const a=KF[i],b=KF[i+1],u=(t-a[0])/(b[0]-a[0]);return[1,2,3,4].map(j=>a[j]+(b[j]-a[j])*u)}
+$('#bD').onclick=()=>{demo=!demo;$('#bD').classList.toggle('on',demo);$('#bD').textContent='DEMO: '+(demo?'ON':'OFF')};
+['f','l','r','b'].forEach(k=>$('#s'+k).addEventListener('input',e=>{demo=false;$('#bD').classList.remove('on');$('#bD').textContent='DEMO: OFF';D[k]=+e.target.value}));
+let servo=0;const SN={us1:'f',us2:'l',us3:'r',us4:'b'};
+function sim(t,dt){if(demo){const v=demoAt(t);D.f=v[0];D.l=v[1];D.r=v[2];D.b=v[3];['f','l','r','b'].forEach(k=>$('#s'+k).value=D[k])}
+['f','l','r','b'].forEach(k=>$('#v'+k).textContent=Math.round(D[k]));
+let worst=0;['f','l','r','b'].forEach((k,i)=>{const d=D[k],st=d<30?2:d<60?1:0;worst=Math.max(worst,st);const l=comps['led'+(i+1)].userData.lens;l.emissive.setHex([0x22ee22,0xffe400,0xff2020][st]);l.emissiveIntensity=1.8});
+servo+=((worst==2?Math.PI/2:0)-servo)*Math.min(1,dt*5);comps.servo.userData.horn.rotation.y=-servo;
+const u=comps.ard.userData;u.L.material.emissiveIntensity=.3+.7*(Math.sin(t*6)>0);u.tx.material.emissiveIntensity=.2+.8*(Math.sin(t*17)>.3);u.rx.material.emissiveIntensity=.2+.8*(Math.sin(t*11+1)>.2);
+comps.lcd.userData.draw('F'+Math.round(D.f)+' L'+Math.round(D.l)+' R'+Math.round(D.r),'B'+Math.round(D.b)+' '+['SAFE','OBJECT','CLOSE!'][worst]);
+$('#hud').innerHTML='FRONT '+Math.round(D.f)+' · LEFT '+Math.round(D.l)+' · RIGHT '+Math.round(D.r)+' · REAR '+Math.round(D.b)+' cm<br>STATE: <b>'+['SAFE – all RGB green','OBJECT DETECTED – yellow (red+green)','VERY CLOSE – red + servo 90°'][worst]+'</b>';
+Object.keys(SN).forEach(id=>{const u=comps[id].userData,d=D[SN[id]],sp=.5+(150-d)/150*1.3;u.ob.position.z=-12-d*.6;u.rings.forEach((r,i)=>{const p=(t*sp+i/3)%1;r.position.z=-12-p*d*.6;r.scale.setScalar(4+p*13);r.material.opacity=(1-p)*.85})})}
+/* ---------- LOOP ---------- */
+function layout(){Object.values(comps).forEach(g=>g.position.copy(g.userData.base).addScaledVector(g.userData.ex,exK));S.updateMatrixWorld(true);wires.forEach(upd)}
+function size(){const w=vw.clientWidth,h=vw.clientHeight;R.setSize(w,h,false);C.aspect=w/h;C.updateProjectionMatrix()}
+new ResizeObserver(size).observe(vw);size();layout();home();renderExtra();if(innerWidth<820)$('#pm').removeAttribute('open');
+let t0=performance.now(),tp=t0;
+function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-tp)/1000);tp=now;const t=(now-t0)/1000;
+['th','ph','r'].forEach(k=>cam[k]+=(goal[k]-cam[k])*.14);tg.lerp(goal.t,.14);placeCam();
+if(Math.abs(exT-exK)>.002){exK+=(exT-exK)*.12;layout()}else if(exK!=exT){exK=exT;layout()}
+sim(t,dt);boxes.forEach(b=>b.update());R.render(S,C)}
+requestAnimationFrame(loop);
+/* ---------- SUMMARY TABLE ---------- */
+const SUM=[['5V DC supply','+ → breadboard front + rail (red) · GND → front − rail (black)','5V source','Powers the whole circuit'],
+['Breadboard','Front rails ↔ back rails linked by 2 jumpers','+5V / GND distribution','Common 5V and common GND'],
+['Arduino UNO R3','5V ← + rail · GND ← − rail · USB-B ← cable','5V pin','Reads sensors, controls RGB LEDs, servo and LCD'],
+['USB cable','USB-B plug → Arduino · USB-A → computer','5V from PC (programming)','Upload sketch / serial monitor'],
+['HC-SR04 #1 FRONT','VCC→5V · GND→GND · TRIG→D9 · ECHO→D10','5V','Front distance'],
+['HC-SR04 #2 LEFT','VCC→5V · GND→GND · TRIG→D11 · ECHO→D12','5V','Left distance'],
+['HC-SR04 #3 RIGHT','VCC→5V · GND→GND · TRIG→D13 via breadboard col 45 · ECHO→A0','5V','Right distance'],
+['HC-SR04 #4 REAR','VCC→5V · GND→GND · TRIG→same col-45 strip (shared with #3) · ECHO→A1','5V','Rear distance'],
+['SG90 servo','Brown→GND · Red→5V · Orange signal→D8','5V','Turns 90° when VERY CLOSE'],
+['RGB LED 1 + R1, R2','Red: D2→R1 220Ω · Green: D3→R2 220Ω · cathode→GND · blue unused','via D2 / D3','FRONT indicator'],
+['RGB LED 2 + R3, R4','Red: D4→R3 220Ω · Green: D5→R4 220Ω · cathode→GND · blue unused','via D4 / D5','LEFT indicator'],
+['RGB LED 3 + R5, R6','Red: D6→R5 220Ω · Green: D7→R6 220Ω · cathode→GND · blue unused','via D6 / D7','RIGHT indicator'],
+['RGB LED 4 + R7, R8','Red: A2→R7 220Ω · Green: A3→R8 220Ω · cathode→GND · blue unused','via A2 / A3','REAR indicator'],
+['16×2 LCD (I2C)','GND→GND · VCC→5V · SDA→A4 · SCL→A5','5V','Shows distances and state']];
+$('#tb').innerHTML='<tr><th>Component</th><th>Arduino pin / connection</th><th>Power</th><th>Purpose</th></tr>'+SUM.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('');
+</script></body></html>
